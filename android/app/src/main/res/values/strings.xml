@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CoreCard</string>
+    <string name="title_activity_main">CoreCard</string>
+    <string name="package_name">com.corecard.app</string>
+    <string name="custom_url_scheme">com.corecard.app</string>
+</resources>
