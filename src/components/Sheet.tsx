@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useBackHandler } from '../lib/back'
@@ -16,7 +17,9 @@ interface Props {
 export function Sheet({ open, onClose, title, actions, children, maxWidth = 640 }: Props) {
   useBackHandler(open, onClose)
   const controls = useDragControls()
-  return (
+  // Portal to <body>: an animated ancestor (transform/filter) would otherwise become the
+  // containing block for position:fixed and push the sheet off-screen.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -60,6 +63,7 @@ export function Sheet({ open, onClose, title, actions, children, maxWidth = 640 
           </div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
