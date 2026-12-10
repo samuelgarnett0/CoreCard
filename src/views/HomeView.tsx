@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { BookOpen, Plus, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
-import { cardValue, priceChange, unitValue, useStore } from '../store'
+import { cardValue, priceChange, purchaseUSD, unitValue, useStore } from '../store'
 import { CardTile } from '../components/CardTile'
 import { brandHex } from '../lib/brand'
 import { money, pct, tap, timeAgo } from '../lib/util'
@@ -37,7 +37,7 @@ export function HomeView() {
       const h = c.history
       if (c.manualPrice == null && h.length >= 2) delta += (h[h.length - 1].v - h[h.length - 2].v) * c.quantity
       if (c.purchasePrice != null) {
-        paid += c.purchasePrice * c.quantity
+        paid += purchaseUSD(c)! * c.quantity
         hasPaid = true
       }
     }

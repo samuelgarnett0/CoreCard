@@ -8,8 +8,11 @@ import { useStore } from '../store'
 import { Sheet } from './Sheet'
 import { Card3D } from './Card3D'
 import { toast } from './Toasts'
+import { displayCurrency, toUSD } from '../lib/fx'
 import { money, tap } from '../lib/util'
-import { brandHex, isFoil } from '../lib/brand'
+import { brandHex } from '../lib/brand'
+import { backCandidates } from '../lib/backs'
+import { FINISHES, finishFor } from '../lib/finish'
 import { useViewport } from '../lib/useSize'
 
 export function AddCardSheet({ card, onClose }: { card: CatalogCard | null; onClose: () => void }) {
@@ -35,6 +38,7 @@ function AddBody({ card, onDone }: { card: CatalogCard; onDone: () => void }) {
 
   const snap = useMemo(() => priceFor(card, variant), [card, variant])
   const v = card.variants.find((x) => x.key === variant)
+  const finish = finishFor(card.source, variant, v?.label, v?.rarity ?? card.rarity)
   const wide = vp.w >= 720
   const cardW = Math.round(Math.min(wide ? 300 : vp.w * 0.55, ((vp.h * (wide ? 0.55 : 0.36)) * 63) / 88))
 
@@ -59,14 +63,17 @@ function AddBody({ card, onDone }: { card: CatalogCard; onDone: () => void }) {
       <div className="detail-stage">
         <Card3D
           front={card.imageLarge}
-          back={card.imageBack}
+          backs={backCandidates(card)}
           brand={card.brand}
           brandColor={brandHex(card.brand)}
           width={Math.max(140, cardW)}
-          foil={isFoil(variant, v?.label)}
+          finish={finish}
           reduced={reduced}
           name={card.name}
         />
+        <motion.div key={finish} className="faint" style={{ fontSize: 12 }} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+          {FINISHES.find((f) => f.id === finish)?.label} finish · drag to spin
+        </motion.div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
         <div className="muted" style={{ fontSize: 14 }}>
@@ -84,13 +91,26 @@ function AddBody({ card, onDone }: { card: CatalogCard; onDone: () => void }) {
           <div className="faint" style={{ fontSize: 12, textAlign: 'right' }}>
             {snap.sources.slice(0, 3).map((s) => (
               <div key={s.label}>
-                {s.label}: <b className="muted">{money(s.value, s.currency)}</b>
+                {s.label}: <b className="muted">{money(s.value, s.currency)}</b>{s.currency !== displayCurrency() && <span> ≈ {money(toUSD(s.value, s.currency))}</span>}
               </div>
             ))}
           </div>
         </div>
 
-        {card.variants.length > 1 && (
+        {card.variants.length > 1 && card.variants.length <= 6 && card.source !== 'yugioh' && (
+          <div className="field">
+            Finish
+            <div className="chips" style={{ flexWrap: 'wrap' }} role="radiogroup" aria-label="Finish">
+              {card.variants.map((x) => (
+                <button key={x.key} className="chip" role="radio" aria-checked={variant === x.key} aria-pressed={variant === x.key} onClick={() => { tap(); setVariant(x.key) }}>
+                  {variant === x.key && <motion.span layoutId="finish-chip" className="chip-bg" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+                  <span>{x.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {card.variants.length > 1 && (card.variants.length > 6 || card.source === 'yugioh') && (
           <label className="field">
             {card.source === 'yugioh' ? 'Printing' : 'Finish'}
             <select className="input" value={variant} onChange={(e) => setVariant(e.target.value)}>
@@ -121,7 +141,7 @@ function AddBody({ card, onDone }: { card: CatalogCard; onDone: () => void }) {
             <input className="input" placeholder="e.g. PSA 10" value={grade} onChange={(e) => setGrade(e.target.value)} />
           </label>
           <label className="field">
-            Paid each (USD, optional)
+            Paid each ({displayCurrency()}, optional)
             <input className="input" inputMode="decimal" placeholder="0.00" value={paid} onChange={(e) => setPaid(e.target.value)} />
           </label>
         </div>

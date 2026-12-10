@@ -1,24 +1,46 @@
 import { Capacitor } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { displayCurrency, toDisplay } from './fx'
 
 export const uid = () =>
   (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`)
 
 const formatters = new Map<string, Intl.NumberFormat>()
-export const money = (v: number | null | undefined, cur = 'USD') => {
-  if (v == null || !Number.isFinite(v)) return '—'
-  let f = formatters.get(cur)
+function fmtFor(cur: string, compact = false) {
+  const k = `${cur}|${compact}`
+  let f = formatters.get(k)
   if (!f) {
+    const opts: Intl.NumberFormatOptions = compact
+      ? { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }
+      : { style: 'currency', currency: cur }
     try {
-      f = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur })
+      f = new Intl.NumberFormat(undefined, opts)
     } catch {
-      f = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
+      f = new Intl.NumberFormat(undefined, { ...opts, currency: 'USD' })
     }
-    formatters.set(cur, f)
+    formatters.set(k, f)
   }
-  return f.format(v)
+  return f
 }
+
+/**
+ * Format a price. Without `cur` the value is a USD amount (how CoreCard stores market prices)
+ * and is shown converted to the user's display currency. With `cur` it is shown as-is in
+ * that currency (e.g. a Cardmarket price in EUR).
+ */
+export const money = (v: number | null | undefined, cur?: string) => {
+  if (v == null || !Number.isFinite(v)) return '—'
+  if (cur) return fmtFor(cur).format(v)
+  return fmtFor(displayCurrency()).format(toDisplay(v))
+}
+/** Short display-currency label for chart axes, e.g. "£1.2K". Takes USD. */
+export const moneyCompact = (usd: number) => {
+  const v = toDisplay(usd)
+  return Math.abs(v) >= 1000 ? fmtFor(displayCurrency(), true).format(v) : fmtFor(displayCurrency()).format(v).replace(/\.00$/, '')
+}
+/** Format an amount that is already in the display currency. */
+export const moneyDisplay = (v: number) => fmtFor(displayCurrency()).format(v)
 
 export const pct = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 

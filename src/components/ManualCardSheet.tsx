@@ -1,3 +1,4 @@
+import { displayCurrency } from '../lib/fx'
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Camera, ImagePlus, Search, Plus } from 'lucide-react'
@@ -81,6 +82,7 @@ function ManualBody({ onDone }: { onDone: () => void }) {
       grade: grade.trim() || undefined,
       purchasePrice: num(paid),
       manualPrice: num(value),
+      priceCurrency: displayCurrency(),
       deckIds,
       links: [],
     })
@@ -167,11 +169,11 @@ function ManualBody({ onDone }: { onDone: () => void }) {
 
       <div className="form-grid">
         <label className="field">
-          Value each (USD)
+          Value each ({displayCurrency()})
           <input className="input" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.00" />
         </label>
         <label className="field">
-          Paid each (USD)
+          Paid each ({displayCurrency()})
           <input className="input" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="0.00" />
         </label>
         <label className="field">

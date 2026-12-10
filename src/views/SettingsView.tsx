@@ -7,7 +7,8 @@ import { Download, ExternalLink, Eye, EyeOff, RotateCcw, Upload } from 'lucide-r
 import type { Settings } from '../types'
 import { DEFAULT_SETTINGS, useStore } from '../store'
 import { toast } from '../components/Toasts'
-import { openExternal, tap } from '../lib/util'
+import { money, openExternal, tap, timeAgo } from '../lib/util'
+import { CURRENCIES } from '../lib/fx'
 
 const PRESETS: { name: string; p: Partial<Settings> }[] = [
   { name: 'Crystal', p: { blur: 10, opacity: 0.06, saturation: 180, border: 0.4, frost: false, tint: '#ffffff' } },
@@ -63,6 +64,8 @@ function Swatches({ colors, value, onChange }: { colors: string[]; value: string
 export function SettingsView() {
   const s = useStore((x) => x.settings)
   const update = useStore((x) => x.updateSettings)
+  const fx = useStore((x) => x.fx)
+  const refreshFx = useStore((x) => x.refreshFx)
   const reset = useStore((x) => x.resetSettings)
   const exportData = useStore((x) => x.exportData)
   const importData = useStore((x) => x.importData)
@@ -70,7 +73,7 @@ export function SettingsView() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const doExport = async () => {
-    const json = exportData()
+    const json = await exportData()
     const name = `corecard-backup-${new Date().toISOString().slice(0, 10)}.json`
     try {
       if (Capacitor.isNativePlatform()) {
@@ -92,7 +95,7 @@ export function SettingsView() {
     if (!f) return
     if (!window.confirm('Restore this backup? It replaces your current collection, decks and binders.')) return
     try {
-      importData(await f.text())
+      await importData(await f.text())
       toast('Backup restored')
     } catch (e) {
       toast((e as Error).message || 'Could not read that file', 'err')
@@ -137,6 +140,19 @@ export function SettingsView() {
         </div>
         <Slider label="Ticker speed" value={130 - s.tickerSpeed} min={10} max={115} step={1} onChange={(v) => update({ tickerSpeed: 130 - v })} fmt={() => `${s.tickerSpeed}s loop`} />
         <label className="field" style={{ marginBottom: 6 }}>
+          Currency
+          <select className="input" value={s.currency} onChange={(e) => { tap(); update({ currency: e.target.value }); toast(`Prices now shown in ${e.target.value}`) }}>
+            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.label}</option>)}
+          </select>
+        </label>
+        <div className="row" style={{ fontSize: 12, marginBottom: 12, gap: 8 }}>
+          <span className="faint grow">
+            {s.currency === 'USD' ? 'Market prices are quoted in USD.' : <>$1 = {money(1)} · </>}
+            {s.currency !== 'USD' && (fx.live ? `ECB rate, updated ${timeAgo(fx.updatedAt)}` : 'approximate rate (offline)')}
+          </span>
+          <button className="btn sm" onClick={() => { tap(); refreshFx(true).then(() => toast(useStore.getState().fx.live ? 'Exchange rates updated' : 'Could not reach the rates service')) }}>Update rates</button>
+        </div>
+        <label className="field" style={{ marginBottom: 6 }}>
           Auto-refresh prices
           <select className="input" value={s.autoRefreshMin} onChange={(e) => update({ autoRefreshMin: Number(e.target.value) })}>
             <option value={0}>Off</option>
@@ -147,7 +163,7 @@ export function SettingsView() {
           </select>
         </label>
         <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>
-          Market data comes from TCGplayer and Cardmarket via the Pokémon TCG API, Scryfall, YGOPRODeck and Lorcast. Those feeds update roughly daily, so the ticker shows the newest figures available.
+          Market data comes from TCGplayer and Cardmarket via the Pokémon TCG API, Scryfall, YGOPRODeck and Lorcast. Those feeds update roughly daily, so the ticker shows the newest figures available. USD and EUR prices are converted to your currency with European Central Bank reference rates; retailer prices are also shown in their original currency.
         </p>
       </motion.div>
 

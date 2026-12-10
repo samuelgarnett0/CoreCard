@@ -1,13 +1,14 @@
 import type { CatalogCard, CardPrintOption, PriceSnapshot, PriceSource } from '../types'
 import { getJSON } from './http'
+import { scryfallBackUrl } from './backs'
 
 export type Game = CatalogCard['source']
 
 export const GAMES: { id: Game; label: string; brand: string; color: string }[] = [
-  { id: 'pokemon', label: 'Pokémon', brand: 'Pokémon', color: '#ffcb05' },
-  { id: 'mtg', label: 'Magic: The Gathering', brand: 'Magic: The Gathering', color: '#e86a33' },
-  { id: 'yugioh', label: 'Yu-Gi-Oh!', brand: 'Yu-Gi-Oh!', color: '#a46cff' },
-  { id: 'lorcana', label: 'Disney Lorcana', brand: 'Disney Lorcana', color: '#4fb3ff' },
+  { id: 'pokemon', label: 'Pokémon', brand: 'Pokémon', color: '#d28e05' },
+  { id: 'mtg', label: 'Magic: The Gathering', brand: 'Magic: The Gathering', color: '#e76624' },
+  { id: 'yugioh', label: 'Yu-Gi-Oh!', brand: 'Yu-Gi-Oh!', color: '#9887ef' },
+  { id: 'lorcana', label: 'Disney Lorcana', brand: 'Disney Lorcana', color: '#338ced' },
 ]
 
 const num = (v: unknown): number | null => {
@@ -126,6 +127,7 @@ interface ScryCard {
   image_uris?: ScryImages
   card_faces?: { name: string; image_uris?: ScryImages }[]
   prices: Record<string, string | null>
+  card_back_id?: string
   scryfall_uri: string
   purchase_uris?: Record<string, string>
 }
@@ -150,6 +152,7 @@ function normScryfall(c: ScryCard): CatalogCard {
     imageSmall: front?.normal ?? front?.small ?? '',
     imageLarge: front?.large ?? front?.png ?? front?.normal ?? '',
     imageBack: back?.large ?? back?.normal,
+    cardBackUrl: c.card_back_id ? scryfallBackUrl(c.card_back_id) : undefined,
     releaseDate: c.released_at,
     variants: finishes.map((f) => ({ key: f, label: labels[f] ?? titleCase(f) })),
     links,

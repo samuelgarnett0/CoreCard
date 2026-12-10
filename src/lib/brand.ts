@@ -1,32 +1,42 @@
-import { GAMES } from './apis'
+import type { CollectionCard } from '../types'
+import { useStore } from '../store'
 
 export const CUSTOM_BRANDS = [
   'Topps', 'Panini', 'Upper Deck', 'Bowman', 'Leaf', 'Fleer', 'Donruss',
   'One Piece', 'Dragon Ball Super', 'Digimon', 'Flesh and Blood', 'Star Wars Unlimited', 'Weiss Schwarz', 'Other',
 ]
 
-export function brandColor(brand: string): string {
-  const g = GAMES.find((x) => x.brand === brand)
-  if (g) return g.color
-  let h = 0
-  for (const ch of brand) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return `hsl(${h % 360} 75% 62%)`
+/*
+ * One fixed colour per brand, from a palette validated for colour-blind separation on the
+ * app's dark surface (dataviz reference palette, dark steps). Colour follows the brand
+ * everywhere and never its rank. The four games own fixed slots; other brands take the
+ * remaining slots in the order they were first added; any beyond that share "Other" grey.
+ */
+const FIXED: Record<string, string> = {
+  'Disney Lorcana': '#338ced',
+  'Magic: The Gathering': '#e76624',
+  'Pokémon': '#d28e05',
+  'Yu-Gi-Oh!': '#9887ef',
+}
+const FREE = ['#00a888', '#e24d8b', '#0aac23', '#eb6263']
+export const OTHER_COLOR = '#8b90a8'
+
+let memoCards: CollectionCard[] | null = null
+let memoOrder: string[] = []
+function customOrder(): string[] {
+  const cards = useStore.getState().cards
+  if (cards !== memoCards) {
+    memoCards = cards
+    const first = new Map<string, number>()
+    for (const c of cards) if (!FIXED[c.brand]) first.set(c.brand, Math.min(first.get(c.brand) ?? Infinity, c.addedAt))
+    memoOrder = Array.from(first.entries()).sort((a, b) => a[1] - b[1]).map(([b]) => b)
+  }
+  return memoOrder
 }
 
-/** hsl()/hex → hex so it can be concatenated with alpha suffixes */
 export function brandHex(brand: string): string {
-  const c = brandColor(brand)
-  if (c.startsWith('#')) return c
-  const m = c.match(/hsl\((\d+) (\d+)% (\d+)%\)/)
-  if (!m) return '#7c9cff'
-  const h = +m[1] / 360, s = +m[2] / 100, l = +m[3] / 100
-  const f = (n: number) => {
-    const k = (n + h * 12) % 12
-    const a = s * Math.min(l, 1 - l)
-    const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
-    return Math.round(v * 255).toString(16).padStart(2, '0')
-  }
-  return `#${f(0)}${f(8)}${f(4)}`
+  return FIXED[brand] ?? FREE[customOrder().indexOf(brand)] ?? OTHER_COLOR
 }
+export const brandColor = brandHex
 
 export const isFoil = (variant?: string, label?: string) => /foil|holo|etched/i.test(`${variant ?? ''} ${label ?? ''}`)

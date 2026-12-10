@@ -45,6 +45,8 @@ export interface CatalogCard {
   imageSmall: string
   imageLarge: string
   imageBack?: string
+  /** official generic back for this printing (e.g. Scryfall card_back_id) */
+  cardBackUrl?: string
   releaseDate?: string
   /** finishes/variants available for pricing */
   variants: CardPrintOption[]
@@ -69,13 +71,22 @@ export interface CollectionCard {
   imageSmall: string
   imageLarge: string
   imageBack?: string
+  cardBackUrl?: string
   variant?: string
   variantLabel?: string
+  /** printings/finishes this card is available in (from its catalogue) */
+  variants?: CardPrintOption[]
+  /** manual finish, used for cards without catalogue variants */
+  finish?: import('./lib/finish').Finish
+  /** ids of physical-card photos stored in IndexedDB */
+  photos?: { id: string; side: 'front' | 'back' | 'other'; addedAt: number }[]
   quantity: number
   condition: Condition
   grade?: string
   purchasePrice?: number
   manualPrice?: number
+  /** currency purchasePrice / manualPrice were entered in (USD when absent) */
+  priceCurrency?: string
   notes?: string
   deckIds: string[]
   favorite?: boolean
@@ -123,5 +134,6 @@ export interface Settings {
   ebayClientId: string
   ebayClientSecret: string
   ebayMarketplace: string
-  currency: 'USD'
+  /** display currency (ISO 4217); market prices are stored in USD and converted */
+  currency: string
 }

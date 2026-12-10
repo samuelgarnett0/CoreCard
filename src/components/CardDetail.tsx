@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ExternalLink, Heart, Minus, Plus, RefreshCw, ShoppingBag, Trash2 } from 'lucide-react'
 import { CONDITIONS, type CollectionCard, type Condition } from '../types'
-import { priceChange, unitValue, useStore } from '../store'
+import { priceChange, purchaseUSD, unitValue, useStore } from '../store'
+import { convert, displayCurrency, toUSD } from '../lib/fx'
 import { Sheet } from './Sheet'
 import { Card3D } from './Card3D'
 import { Sparkline } from './Sparkline'
 import { toast } from './Toasts'
 import { money, openExternal, pct, tap, timeAgo } from '../lib/util'
-import { brandHex, isFoil } from '../lib/brand'
+import { brandHex } from '../lib/brand'
+import { backCandidates } from '../lib/backs'
+import { FINISHES, finishFor, type Finish } from '../lib/finish'
+import { PhotoStrip, PhysicalViewer } from './PhysicalPhotos'
 import { ebayConfigured, ebayListings, ebayQuery, ebaySoldUrl, tcgplayerSearchUrl, type EbayListing } from '../lib/ebay'
 import { useSize, useViewport } from '../lib/useSize'
 
@@ -41,6 +45,30 @@ function DetailInner({ card }: { card: CollectionCard }) {
   const [ebay, setEbay] = useState<EbayListing[] | null>(null)
   const [ebayBusy, setEbayBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [mode, setMode] = useState<'3d' | 'photo'>('3d')
+  const [photoIdx, setPhotoIdx] = useState(0)
+  const [switching, setSwitching] = useState(false)
+  const nPhotos = card.photos?.length ?? 0
+
+  // cards saved before finishes/backs were tracked: fill those in quietly
+  useEffect(() => {
+    useStore.getState().ensureCatalogInfo(card.id).catch(() => undefined)
+  }, [card.id])
+
+  const finish: Finish = card.finish ?? finishFor(card.source, card.variant, card.variantLabel, card.rarity)
+  const pickVariant = async (key: string) => {
+    if (key === card.variant) return
+    tap()
+    setSwitching(true)
+    try {
+      await useStore.getState().changeVariant(card.id, key)
+      toast('Finish updated and re-priced')
+    } catch (e) {
+      toast((e as Error).message, 'err')
+    } finally {
+      setSwitching(false)
+    }
+  }
 
   // fit the 3D card into both the column width and the visible height
   const maxH = Math.max(220, vp.h * (vp.w >= 720 ? 0.62 : 0.5))
@@ -72,23 +100,61 @@ function DetailInner({ card }: { card: CollectionCard }) {
     const n = parseFloat(v)
     return Number.isFinite(n) && n >= 0 ? n : undefined
   }
+  // prices the user typed are kept in the currency they typed them in; show them in today's display currency
+  const cur = displayCurrency()
+  const ownCur = card.priceCurrency ?? 'USD'
+  const ownPrice = (v?: number) => (v == null ? '' : String(Math.round(convert(v, ownCur, cur) * 100) / 100))
+  const setOwnPrice = (field: 'purchasePrice' | 'manualPrice', raw: string) => {
+    const n = numOrUndef(raw)
+    const other = field === 'purchasePrice' ? 'manualPrice' : 'purchasePrice'
+    const otherV = card[other]
+    const nextOther = otherV == null ? undefined : ownCur === cur ? otherV : Math.round(convert(otherV, ownCur, cur) * 100) / 100
+    if (n === (ownPrice(card[field]) === '' ? undefined : parseFloat(ownPrice(card[field])))) return
+    updateCard(card.id, { [field]: n, [other]: nextOther, priceCurrency: cur })
+  }
+  const paidUSD = purchaseUSD(card)
 
   return (
     <div className="detail">
       <div className="detail-stage" ref={stageRef}>
-        {stageW > 0 && (
-          <Card3D
-            front={card.imageLarge || card.imageSmall}
-            back={card.imageBack}
-            brand={card.brand}
-            brandColor={brandHex(card.brand)}
-            width={Math.round(cardW)}
-            foil={isFoil(card.variant, card.variantLabel)}
-            reduced={settings.motion === 'reduced'}
-            name={card.name}
-          />
-        )}
-        <div className="faint" style={{ fontSize: 12 }}>Drag to spin · double-tap to flip</div>
+        <div className="segmented" role="tablist" aria-label="View">
+          {(['3d', 'photo'] as const).map((m) => (
+            <button key={m} role="tab" aria-selected={mode === m} className="seg-btn" onClick={() => { tap(); setMode(m) }}>
+              {mode === m && <motion.span layoutId="seg-pill" className="seg-pill" transition={{ type: 'spring', stiffness: 450, damping: 34 }} />}
+              <span>{m === '3d' ? '3D card' : `My card${nPhotos ? ` (${nPhotos})` : ''}`}</span>
+            </button>
+          ))}
+        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          {stageW > 0 && mode === '3d' && (
+            <motion.div key="3d" style={{ width: '100%' }} initial={{ opacity: 0, rotateY: -30 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0, rotateY: 30 }} transition={{ duration: 0.25 }}>
+              <Card3D
+                front={card.imageLarge || card.imageSmall}
+                backs={backCandidates(card)}
+                brand={card.brand}
+                brandColor={brandHex(card.brand)}
+                width={Math.round(cardW)}
+                finish={finish}
+                reduced={settings.motion === 'reduced'}
+                name={card.name}
+              />
+              <div className="faint" style={{ fontSize: 12, textAlign: 'center' }}>
+                {FINISHES.find((f) => f.id === finish)?.label} finish · drag to spin · double-tap to flip
+              </div>
+            </motion.div>
+          )}
+          {stageW > 0 && mode === 'photo' && (
+            <motion.div key="photo" style={{ width: '100%', display: 'flex', justifyContent: 'center' }} initial={{ opacity: 0, rotateY: 30 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0, rotateY: -30 }} transition={{ duration: 0.25 }}>
+              <PhysicalViewer card={card} width={Math.round(cardW)} index={photoIdx} setIndex={setPhotoIdx} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <PhotoStrip
+          card={card}
+          active={mode === 'photo' ? photoIdx : null}
+          onPick={(i) => { setPhotoIdx(i); setMode('photo') }}
+          onAdded={() => { setPhotoIdx(nPhotos); setMode('photo') }}
+        />
       </div>
 
       <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -104,6 +170,39 @@ function DetailInner({ card }: { card: CollectionCard }) {
             {card.number ? ` · #${card.number}` : ''}
           </div>
         </div>
+
+        {card.source !== 'custom' && (card.variants?.length ?? 0) > 1 && (
+          <div className="field">
+            {card.source === 'yugioh' ? 'Printing' : 'Finish'}
+            {card.variants!.length <= 6 && card.source !== 'yugioh' ? (
+              <div className="chips" style={{ flexWrap: 'wrap' }} role="radiogroup" aria-label="Finish">
+                {card.variants!.map((x) => (
+                  <button key={x.key} className="chip" role="radio" aria-checked={card.variant === x.key} aria-pressed={card.variant === x.key} disabled={switching} onClick={() => pickVariant(x.key)}>
+                    {card.variant === x.key && <motion.span layoutId={`dfinish-${card.id}`} className="chip-bg" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+                    <span>{x.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <select className="input" value={card.variant} disabled={switching} onChange={(e) => pickVariant(e.target.value)}>
+                {card.variants!.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+              </select>
+            )}
+          </div>
+        )}
+        {card.source === 'custom' && (
+          <div className="field">
+            Finish
+            <div className="chips" style={{ flexWrap: 'wrap' }} role="radiogroup" aria-label="Finish">
+              {FINISHES.map((f) => (
+                <button key={f.id} className="chip" role="radio" aria-checked={finish === f.id} aria-pressed={finish === f.id} onClick={() => { tap(); updateCard(card.id, { finish: f.id }) }}>
+                  {finish === f.id && <motion.span layoutId={`cfinish-${card.id}`} className="chip-bg" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+                  <span>{f.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="glass-lite panel">
           <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -157,6 +256,7 @@ function DetailInner({ card }: { card: CollectionCard }) {
                   </span>
                   <span className="row" style={{ gap: 6 }}>
                     <b>{money(s.value, s.currency)}</b>
+                    {s.currency !== cur && <span className="faint" style={{ fontSize: 12 }}>≈ {money(toUSD(s.value, s.currency))}</span>}
                     {s.url && <ExternalLink size={14} className="faint" />}
                   </span>
                 </motion.button>
@@ -234,17 +334,17 @@ function DetailInner({ card }: { card: CollectionCard }) {
               <input className="input" defaultValue={card.grade ?? ''} onBlur={(e) => updateCard(card.id, { grade: e.target.value.trim() || undefined })} />
             </label>
             <label className="field">
-              Paid (USD each)
-              <input className="input" inputMode="decimal" defaultValue={card.purchasePrice ?? ''} onBlur={(e) => updateCard(card.id, { purchasePrice: numOrUndef(e.target.value) })} />
+              Paid ({cur} each)
+              <input className="input" inputMode="decimal" defaultValue={ownPrice(card.purchasePrice)} onBlur={(e) => setOwnPrice('purchasePrice', e.target.value)} />
             </label>
             <label className="field">
-              {card.source === 'custom' ? 'Value (USD each)' : 'Override value (USD each)'}
+              {card.source === 'custom' ? `Value (${cur} each)` : `Override value (${cur} each)`}
               <input
                 className="input"
                 inputMode="decimal"
                 placeholder={card.source === 'custom' ? '0.00' : 'Use market price'}
-                defaultValue={card.manualPrice ?? ''}
-                onBlur={(e) => updateCard(card.id, { manualPrice: numOrUndef(e.target.value) })}
+                defaultValue={ownPrice(card.manualPrice)}
+                onBlur={(e) => setOwnPrice('manualPrice', e.target.value)}
               />
             </label>
           </div>
@@ -287,11 +387,11 @@ function DetailInner({ card }: { card: CollectionCard }) {
               </button>
             )}
           </div>
-          {card.purchasePrice != null && value != null && (
+          {paidUSD != null && value != null && (
             <div className="faint" style={{ fontSize: 13, marginTop: 12 }}>
               Gain/loss:{' '}
-              <b className={value - card.purchasePrice >= 0 ? 'up' : 'down'}>
-                {money((value - card.purchasePrice) * card.quantity)}
+              <b className={value - paidUSD >= 0 ? 'up' : 'down'}>
+                {money((value - paidUSD) * card.quantity)}
               </b>
             </div>
           )}

@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue, useMotionTemplate, useTransform, type AnimationPlaybackControls } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { tap } from '../lib/util'
+import type { Finish } from '../lib/finish'
 
 interface Props {
   front: string
-  back?: string
+  /** back images to try in order; the generated back is the final fallback */
+  backs: string[]
   brand: string
   brandColor: string
   width: number
-  foil?: boolean
+  finish?: Finish
   reduced?: boolean
   name: string
 }
@@ -20,7 +22,7 @@ const RATIO = 88 / 63
  * A real 3D card: front + back faces and four edge slabs (so it has thickness),
  * drag/swipe to spin with inertia, double-tap to flip, idle sway, light glare and foil sheen.
  */
-export function Card3D({ front, back, brand, brandColor, width, foil, reduced, name }: Props) {
+export function Card3D({ front, backs, brand, brandColor, width, finish = 'normal', reduced, name }: Props) {
   const h = Math.round(width * RATIO)
   const thick = Math.max(3, Math.round(width * 0.014))
   const radius = width * 0.046
@@ -38,14 +40,20 @@ export function Card3D({ front, back, brand, brandColor, width, foil, reduced, n
   const gy = useTransform(rx, (v) => 50 + v * 1.6)
   const glare = useMotionTemplate`radial-gradient(circle at ${gx}% ${gy}%, rgba(255,255,255,0.55), rgba(255,255,255,0.08) 35%, rgba(0,0,0,0.18) 75%)`
   const holoPos = useTransform(totalY, (v) => `${(v * 1.5) % 400}% ${50 + rx.get()}%`)
+  const sheenPos = useTransform(totalY, (v) => `${50 - v * 2.2}% 50%`)
+  const sparkPos = useTransform(totalY, (v) => `${v * 0.6}px ${rx.get() * 0.6}px`)
 
   const dragging = useRef(false)
   const last = useRef({ x: 0, y: 0, t: 0, vx: 0, vy: 0 })
   const anims = useRef<AnimationPlaybackControls[]>([])
   const lastTap = useRef(0)
   const [imgOk, setImgOk] = useState(true)
+  const [backIdx, setBackIdx] = useState(0)
+  const backKey = backs.join('|')
 
   useEffect(() => setImgOk(true), [front])
+  useEffect(() => setBackIdx(0), [backKey])
+  const back = backs[backIdx]
 
   // idle sway
   useEffect(() => {
@@ -165,22 +173,12 @@ export function Card3D({ front, back, brand, brandColor, width, foil, reduced, n
           ) : (
             <div className="placeholder-art">{name}</div>
           )}
-          {foil && (
-            <motion.div
-              className="holo"
-              style={{
-                backgroundImage:
-                  'linear-gradient(115deg, #ff008455 0%, #fca40055 20%, #ffff0055 35%, #00ff8a55 50%, #00cfff55 65%, #cc4cfa55 80%, #ff008455 100%)',
-                backgroundSize: '400% 400%',
-                backgroundPosition: holoPos,
-              }}
-            />
-          )}
-          <motion.div className="glare" style={{ background: glare }} />
+          <FinishLayers finish={finish} holoPos={holoPos} sheenPos={sheenPos} sparkPos={sparkPos} />
+          <motion.div className="glare" style={{ background: glare, opacity: finish === 'gloss' ? 1 : 0.85 }} />
         </div>
         <div className="face back">
           {back ? (
-            <img src={back} alt="" draggable={false} />
+            <img key={back} src={back} alt="" draggable={false} onError={() => setBackIdx((i) => i + 1)} />
           ) : (
             <CardBack brand={brand} color={brandColor} />
           )}
@@ -189,6 +187,69 @@ export function Card3D({ front, back, brand, brandColor, width, foil, reduced, n
       </motion.div>
     </div>
   )
+}
+
+const RAINBOW =
+  'linear-gradient(115deg, #ff0084 0%, #fca400 16%, #ffff00 32%, #00ff8a 48%, #00cfff 64%, #cc4cfa 80%, #ff0084 100%)'
+// reverse holo: foil everywhere except the artwork window
+const ART_MASK = 'linear-gradient(to bottom, #000 0 10.5%, transparent 10.5% 56%, #000 56%)'
+
+type MV = ReturnType<typeof useMotionValue<string>>
+
+/** Light layers that make each finish read differently as the card turns. */
+function FinishLayers({ finish, holoPos, sheenPos, sparkPos }: { finish: Finish; holoPos: MV; sheenPos: MV; sparkPos: MV }) {
+  switch (finish) {
+    case 'holo':
+      return <motion.div className="holo" style={{ backgroundImage: RAINBOW, backgroundSize: '400% 400%', backgroundPosition: holoPos, opacity: 0.38 }} />
+    case 'reverse':
+      return (
+        <motion.div
+          className="holo"
+          style={{
+            backgroundImage: `radial-gradient(circle, rgba(255,255,255,.9) 0 1px, transparent 1.5px), ${RAINBOW}`,
+            backgroundSize: '7px 7px, 400% 400%',
+            backgroundPosition: holoPos,
+            opacity: 0.45,
+            WebkitMaskImage: ART_MASK,
+            maskImage: ART_MASK,
+          }}
+        />
+      )
+    case 'etched':
+      return (
+        <>
+          <div className="holo" style={{ backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 1px, transparent 1px 4px)', opacity: 0.5, mixBlendMode: 'overlay' }} />
+          <motion.div className="holo" style={{ backgroundImage: 'linear-gradient(100deg, transparent 30%, #e8ecff 48%, #9aa6c8 52%, transparent 70%)', backgroundSize: '300% 100%', backgroundPosition: sheenPos, opacity: 0.45 }} />
+        </>
+      )
+    case 'gold':
+      return <motion.div className="holo" style={{ backgroundImage: 'linear-gradient(105deg, transparent 25%, #fff3b0 42%, #ffcc33 50%, #b8860b 58%, transparent 75%)', backgroundSize: '300% 100%', backgroundPosition: sheenPos, opacity: 0.55 }} />
+    case 'secret':
+      return (
+        <>
+          <motion.div className="holo" style={{ backgroundImage: RAINBOW, backgroundSize: '300% 300%', backgroundPosition: holoPos, opacity: 0.5 }} />
+          <div className="holo" style={{ backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 1px, transparent 1px 3px), repeating-linear-gradient(-45deg, rgba(255,255,255,.25) 0 1px, transparent 1px 3px)', opacity: 0.35, mixBlendMode: 'overlay' }} />
+        </>
+      )
+    case 'galaxy':
+      return (
+        <>
+          <motion.div
+            className="holo"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle, #fff 0 1px, transparent 1.6px), radial-gradient(circle, #cfe8ff 0 0.8px, transparent 1.3px), radial-gradient(circle, #ffd6f5 0 1.2px, transparent 2px)',
+              backgroundSize: '23px 29px, 17px 13px, 41px 37px',
+              backgroundPosition: sparkPos,
+              opacity: 0.7,
+            }}
+          />
+          <motion.div className="holo" style={{ backgroundImage: RAINBOW, backgroundSize: '400% 400%', backgroundPosition: holoPos, opacity: 0.28 }} />
+        </>
+      )
+    default:
+      return null
+  }
 }
 
 export function CardBack({ brand, color }: { brand: string; color: string }) {

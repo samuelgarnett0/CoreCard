@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { Fragment, useEffect, useLayoutEffect } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
-import { BookOpen, Home, Layers, RefreshCw, Search, Settings as Cog, Sparkles } from 'lucide-react'
+import { BarChart3, BookOpen, Home, Layers, RefreshCw, Search, Settings as Cog, Sparkles } from 'lucide-react'
 import { useStore, type View } from './store'
 import { Background } from './components/Background'
 import { Ticker } from './components/Ticker'
@@ -13,6 +13,7 @@ import { SearchView } from './views/SearchView'
 import { CollectionView } from './views/CollectionView'
 import { BinderView } from './views/BinderView'
 import { SettingsView } from './views/SettingsView'
+import { StatsView } from './views/StatsView'
 import { popBack } from './lib/back'
 import { hexToRgb, tap } from './lib/util'
 import { useViewport } from './lib/useSize'
@@ -20,7 +21,8 @@ import { useViewport } from './lib/useSize'
 const NAV: { id: View; label: string; icon: typeof Home; title: string }[] = [
   { id: 'home', label: 'Home', icon: Home, title: 'Dashboard' },
   { id: 'search', label: 'Add', icon: Search, title: 'Add cards' },
-  { id: 'collection', label: 'Collection', icon: Layers, title: 'Collection' },
+  { id: 'collection', label: 'Cards', icon: Layers, title: 'Collection' },
+  { id: 'stats', label: 'Stats', icon: BarChart3, title: 'Insights' },
   { id: 'binder', label: 'Binders', icon: BookOpen, title: 'Binders' },
   { id: 'settings', label: 'Settings', icon: Cog, title: 'Settings' },
 ]
@@ -87,6 +89,9 @@ export default function App() {
   const setView = useStore((s) => s.setView)
   const hydrated = useStore((s) => s.hydrated)
   const reduced = useStore((s) => s.settings.motion === 'reduced')
+  // every price is formatted in the display currency; redraw everything when it changes
+  const currency = useStore((s) => s.settings.currency)
+  useStore((s) => s.fx.updatedAt)
   const refreshing = useStore((s) => s.refreshing)
   const vp = useViewport()
   useNativeIntegration()
@@ -100,6 +105,7 @@ export default function App() {
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
       <ThemeSync />
       <Background />
+      <Fragment key={currency}>
       <div className="app">
         <nav className="nav glass" aria-label="Main">
           <div className="brand-mark"><Sparkles size={22} color="var(--accent)" /> CoreCard</div>
@@ -156,6 +162,7 @@ export default function App() {
                   {view === 'search' && <SearchView />}
                   {view === 'collection' && <CollectionView />}
                   {view === 'binder' && <BinderView />}
+                  {view === 'stats' && <StatsView />}
                   {view === 'settings' && <SettingsView />}
                 </motion.div>
               </AnimatePresence>
@@ -164,6 +171,7 @@ export default function App() {
         </main>
       </div>
       <CardDetail />
+      </Fragment>
       <Toasts />
     </MotionConfig>
   )
